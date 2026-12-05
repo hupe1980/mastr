@@ -1,0 +1,20 @@
+[package]
+name = "mastr"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.85"
+description = "The German Marktstammdatenregister (MaStR) for Rust: the public full export and, later, the web services; starting with the export's file names"
+documentation = "https://docs.rs/mastr"
+repository = "https://github.com/hupe1980/mastr"
+readme = "README.md"
+license = "MIT OR Apache-2.0"
+keywords = ["mastr", "marktstammdatenregister", "energy", "germany", "registry"]
+categories = ["parser-implementations", "science", "no-std"]
+include = ["/src", "/README.md", "/CHANGELOG.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
+
+# No dependencies, on purpose.
+[dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
