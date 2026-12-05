@@ -8,7 +8,7 @@ documentation = "https://docs.rs/mastr"
 repository = "https://github.com/hupe1980/mastr"
 readme = "README.md"
 license = "MIT OR Apache-2.0"
-keywords = ["mastr", "marktstammdatenregister", "energy", "germany", "registry"]
+keywords = ["mastr", "energy", "germany", "registry", "bundesnetzagentur"]
 categories = ["parser-implementations", "science", "no-std"]
 include = ["/src", "/README.md", "/CHANGELOG.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
 
