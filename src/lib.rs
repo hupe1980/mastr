@@ -1,8 +1,11 @@
 //! The German Marktstammdatenregister (MaStR) for Rust.
 //!
-//! This first release holds one rule: the name of the Bundesnetzagentur's full export,
-//! `Gesamtdatenexport_<YYYYMMDD>_V<major>.<minor>.<patch>.zip` (Gesamtdatenexport
-//! documentation, revision 26.2.1 of 2026-11-16, section 3.2). The major version changes
+//! This release holds one rule: the name of the Bundesnetzagentur's full export. Two
+//! forms exist. The download server publishes `Gesamtdatenexport_<YYYYMMDD>_<major>.<minor>.zip`
+//! (for example `Gesamtdatenexport_20261205_26.2.zip`, daily and in the quarterly
+//! `/Stichtag/` snapshots). The Gesamtdatenexport documentation (revision 26.2.1 of
+//! 2026-11-16, section 3.2) shows `Gesamtdatenexport_<YYYYMMDD>_V<major>.<minor>.<patch>.zip`
+//! in its examples. Both are read; a mix of the two is refused. The major version changes
 //! only when the export's structures stop being compatible.
 #![no_std]
 #![forbid(unsafe_code)]
@@ -20,25 +23,29 @@ pub struct ExportName {
     pub major: u16,
     /// The minor version.
     pub minor: u16,
-    /// The patch version.
-    pub patch: u16,
+    /// The patch version: present only in the documented `V` form, never in a published
+    /// file name.
+    pub patch: Option<u16>,
 }
 
-/// Parses `Gesamtdatenexport_<YYYYMMDD>_V<major>.<minor>.<patch>.zip`.
+/// Parses a full export's file name.
 ///
-/// Returns `None` for any other name, for a month outside 1–12, a day outside 1–31, or a
-/// version part that is empty, has a leading zero or does not fit a `u16`. The day is not
-/// checked against the month's length.
+/// Accepts `Gesamtdatenexport_<YYYYMMDD>_<major>.<minor>.zip`, the form the download
+/// server publishes, and `Gesamtdatenexport_<YYYYMMDD>_V<major>.<minor>.<patch>.zip`, the
+/// form of the documentation's examples. Returns `None` for any other name, for a month
+/// outside 1–12, a day outside 1–31, or a version part that is empty, has a leading zero
+/// or does not fit a `u16`. The day is not checked against the month's length.
 ///
 /// ```
-/// let name = mastr::parse_export_name("Gesamtdatenexport_20220605_V1.0.0.zip").unwrap();
-/// assert_eq!((name.year, name.month, name.day, name.major), (2022, 6, 5, 1));
-/// assert!(mastr::parse_export_name("Gesamtdatenexport_20221305_V1.0.0.zip").is_none());
+/// let name = mastr::parse_export_name("Gesamtdatenexport_20261205_26.2.zip").unwrap();
+/// assert_eq!((name.year, name.month, name.day), (2026, 12, 5));
+/// assert_eq!((name.major, name.minor, name.patch), (26, 2, None));
+/// assert!(mastr::parse_export_name("Gesamtdatenexport_20261305_26.2.zip").is_none());
 /// ```
 pub fn parse_export_name(name: &str) -> Option<ExportName> {
     let rest = name.strip_prefix("Gesamtdatenexport_")?;
     let rest = rest.strip_suffix(".zip")?;
-    let (date, version) = rest.split_once("_V")?;
+    let (date, version) = rest.split_once('_')?;
     if date.len() != 8 || !date.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
@@ -48,10 +55,14 @@ pub fn parse_export_name(name: &str) -> Option<ExportName> {
     if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
         return None;
     }
+    let (documented, version) = match version.strip_prefix('V') {
+        Some(v) => (true, v),
+        None => (false, version),
+    };
     let mut parts = version.split('.');
     let major = version_part(parts.next()?)?;
     let minor = version_part(parts.next()?)?;
-    let patch = version_part(parts.next()?)?;
+    let patch = if documented { Some(version_part(parts.next()?)?) } else { None };
     if parts.next().is_some() {
         return None;
     }
@@ -71,9 +82,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn published_names() {
+        let a = parse_export_name("Gesamtdatenexport_20261205_26.2.zip").unwrap();
+        assert_eq!(a, ExportName { year: 2026, month: 12, day: 5, major: 26, minor: 2, patch: None });
+        let b = parse_export_name("Gesamtdatenexport_20261001_26.1.zip").unwrap();
+        assert_eq!((b.month, b.day, b.major, b.minor), (10, 1, 26, 1));
+    }
+
+    #[test]
     fn the_documented_examples() {
         let a = parse_export_name("Gesamtdatenexport_20220605_V1.0.0.zip").unwrap();
-        assert_eq!(a, ExportName { year: 2022, month: 6, day: 5, major: 1, minor: 0, patch: 0 });
+        assert_eq!(a, ExportName { year: 2022, month: 6, day: 5, major: 1, minor: 0, patch: Some(0) });
         let b = parse_export_name("Gesamtdatenexport_20230705_V2.0.0.zip").unwrap();
         assert_eq!((b.year, b.month, b.day, b.major), (2023, 7, 5, 2));
     }
@@ -82,27 +101,25 @@ mod tests {
     fn other_names_are_refused() {
         for name in [
             "",
-            "Gesamtdatenexport_20220605_V1.0.0",
-            "gesamtdatenexport_20220605_V1.0.0.zip",
-            "Gesamtdatenexport_2022065_V1.0.0.zip",
-            "Gesamtdatenexport_20220005_V1.0.0.zip",
-            "Gesamtdatenexport_20220600_V1.0.0.zip",
-            "Gesamtdatenexport_20220632_V1.0.0.zip",
-            "Gesamtdatenexport_20220605_V1.0.zip",
-            "Gesamtdatenexport_20220605_V1.0.0.0.zip",
-            "Gesamtdatenexport_20220605_V01.0.0.zip",
-            "Gesamtdatenexport_20220605_V1..0.zip",
-            "Gesamtdatenexport_20220605_V+1.0.0.zip",
-            "Gesamtdatenexport_20220605_V70000.0.0.zip",
-            "Gesamtdatenexport_2022060\u{FF15}_V1.0.0.zip",
+            "Gesamtdatenexport_20261205_26.2",
+            "gesamtdatenexport_20261205_26.2.zip",
+            "Gesamtdatenexport_2026125_26.2.zip",
+            "Gesamtdatenexport_20260005_26.2.zip",
+            "Gesamtdatenexport_20261200_26.2.zip",
+            "Gesamtdatenexport_20261232_26.2.zip",
+            "Gesamtdatenexport_20261205_26.zip",
+            "Gesamtdatenexport_20261205_26.2.1.zip",
+            "Gesamtdatenexport_20261205_V26.2.zip",
+            "Gesamtdatenexport_20261205_V1.0.0.0.zip",
+            "Gesamtdatenexport_20261205_026.2.zip",
+            "Gesamtdatenexport_20261205_26..zip",
+            "Gesamtdatenexport_20261205_+26.2.zip",
+            "Gesamtdatenexport_20261205_70000.2.zip",
+            "Gesamtdatenexport_20261205_v26.2.zip",
+            "Gesamtdatenexport_20261205__26.2.zip",
+            "Gesamtdatenexport_2026120\u{FF15}_26.2.zip",
         ] {
             assert!(parse_export_name(name).is_none(), "{name}");
         }
-    }
-
-    #[test]
-    fn a_later_minor_version() {
-        let n = parse_export_name("Gesamtdatenexport_20261205_V26.2.10.zip").unwrap();
-        assert_eq!((n.major, n.minor, n.patch), (26, 2, 10));
     }
 }
