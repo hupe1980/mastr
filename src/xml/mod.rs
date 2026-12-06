@@ -128,14 +128,19 @@ impl Record {
     pub fn parse<T: FromStr<Err = ParseError>>(&self, name: &str) -> Result<Option<T>> {
         match self.get(name) {
             None | Some("") => Ok(None),
-            Some(text) => text.parse().map(Some).map_err(|source| Error::Field {
-                source,
-                at: Location {
-                    entry: self.entry.as_deref().map(String::from),
-                    record: Some(self.index),
-                    field: Some(name.into()),
-                },
-            }),
+            Some(text) => text.parse().map(Some).map_err(|source| self.field_error(name, source)),
+        }
+    }
+
+    /// [`Error::Field`] for the field `name` of this record.
+    pub(crate) fn field_error(&self, name: &str, source: ParseError) -> Error {
+        Error::Field {
+            source,
+            at: Location {
+                entry: self.entry.as_deref().map(String::from),
+                record: Some(self.index),
+                field: Some(name.into()),
+            },
         }
     }
 

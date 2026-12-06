@@ -1,12 +1,12 @@
 ```rust
-use mastr::{Decimal, MastrNumber};
+use mastr::records::SolarUnit;
 
 let catalogue = export.catalogue()?;
-for record in export.records("EinheitenSolar")? {
-    let record = record?;
-    let unit: Option<MastrNumber> = record.parse("EinheitMastrNummer")?;
-    let kw: Option<Decimal> = record.parse("Nettonennleistung")?;
-    let facing = record.parse("Hauptausrichtung")?
+for unit in export.read::<SolarUnit>()? {
+    let unit = unit?;
+    let kw = unit.nettonennleistung;           // Decimal: 2935.600 stays 2935.600
+    let since = unit.inbetriebnahmedatum;      // Date, no time zone invented
+    let facing = unit.hauptausrichtung         // Code
         .and_then(|code| catalogue.label(code)); // "Süd"
 }
 ```

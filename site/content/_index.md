@@ -7,7 +7,7 @@ kinds = ["EinheitenSolar", "EinheitenWind", "EinheitenStromSpeicher", "Einheiten
 
 [[extra.stats]]
 value = "42.6 M"
-label = "records in 38 kinds, every one read"
+label = "records in 38 kinds, every one typed"
 
 [[extra.stats]]
 value = "15 s"
@@ -44,6 +44,10 @@ a = "Run the repository's csv example: cargo run --release --example csv -- Gesa
 [[extra.faq]]
 q = "How does mastr compare to open-MaStR?"
 a = "open-MaStR is a Python package that downloads the export and loads it into a SQL database. mastr is a Rust library that reads the export as a stream without a database. The project checks that both count the same records, kind by kind, in a full export. They do different jobs and work well together."
+
+[[extra.faq]]
+q = "Does mastr give me typed structs for the MaStR data?"
+a = "Yes. mastr::records has one struct per kind of the export, 38 in all, such as SolarUnit, WindUnit, MarketActor and Location: export.read::<SolarUnit>() yields every solar unit with typed fields (MaStR numbers, decimals, dates, catalogue codes, flags, lists). Field names are the register's wire names in snake case. Untyped records, which read every release of the export, remain available."
 
 [[extra.faq]]
 q = "Are values converted to floating-point numbers?"

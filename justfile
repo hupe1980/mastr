@@ -6,6 +6,10 @@ export RUSTFLAGS := "-D warnings"
 # path (ignored by git).
 export_zip := env("MASTR_EXPORT", "export/Gesamtdatenexport.zip")
 
+# The export's XSDs (from the documentation zip on the download page) for `codegen`: set
+# MASTR_XSD, or unpack them to the default path (ignored by git).
+xsd_dir := env("MASTR_XSD", "export/xsd-26.2")
+
 default: ci
 
 # Everything CI gates on, runnable locally.
@@ -50,13 +54,17 @@ msrv:
     cargo +1.85 build -p mastr --all-features
     cargo +1.85 build -p mastr --no-default-features
 
-# Fuzz each target (nightly + cargo-fuzz): `just fuzz 1800` for half an hour each.
+# Fuzz each target (nightly + cargo-fuzz) for the given seconds; CI runs a minute each.
 fuzz seconds="60":
     cd fuzz && for t in utf16 records archive values; do cargo +nightly fuzz run "$t" -- -max_total_time={{seconds}} -timeout=20 || exit 1; done
 
 # Facts about every field of a full export (writes tests/fixtures/survey-*.json).
 survey zip=export_zip:
     cargo xtask survey {{zip}}
+
+# The typed records (src/records/generated.rs) from the XSDs and the committed survey.
+codegen xsd=xsd_dir *flags="":
+    cargo xtask codegen {{xsd}} {{flags}}
 
 # Cut the pinned sample from a full export (writes tests/fixtures/).
 sample zip=export_zip:

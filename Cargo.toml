@@ -1,9 +1,9 @@
 [package]
 name = "mastr"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.85"
-description = "Read the German Marktstammdatenregister's full export (MaStR Gesamtdatenexport): streaming, bounded, exact value types, no_std core"
+description = "Read the German Marktstammdatenregister's full export (MaStR Gesamtdatenexport): streaming, bounded, typed structs for all 38 kinds, exact value types, no_std core"
 homepage = "https://hupe1980.github.io/mastr/"
 documentation = "https://docs.rs/mastr"
 repository = "https://github.com/hupe1980/mastr"
@@ -23,12 +23,13 @@ serde = { version = "1", default-features = false, optional = true }
 # The differential oracle for the record reader (tests/oracle.rs); never a runtime dependency.
 quick-xml = "0.42"
 sha2 = "0.11"
+serde_json = "1"
 
 [features]
 default = ["std"]
 # `std` adds the record reader, the archive reader, `Export` and the catalogue.
 # Without it the crate is the value types alone: no_std, no allocation, no dependencies.
-std = ["dep:flate2"]
+std = ["dep:flate2", "serde?/std"]
 # `Serialize`/`Deserialize` on the value types (as strings) and `Serialize` on `Record`.
 serde = ["dep:serde"]
 

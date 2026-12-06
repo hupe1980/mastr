@@ -46,53 +46,49 @@ Add a kind's name to count only that kind, or `--json` for one JSON object.
 
 ## Read one kind
 
-`Export::open` reads the zip's directory and nothing else. `records` reads one kind across
-all of its parts, in order:
+`Export::open` reads the zip's directory and nothing else. `read` reads one kind across all
+of its parts, in order, as its typed struct:
 
 ```rust
+use mastr::records::WindUnit;
+
 fn main() -> mastr::Result<()> {
     let export = mastr::Export::open("Gesamtdatenexport_20261205_26.2.zip")?;
-    for record in export.records("EinheitenWind")? {
-        let record = record?;
-        if let (Some(unit), Some(kw)) = (record.get("EinheitMastrNummer"), record.get("Nettonennleistung")) {
-            println!("{unit} {kw} kW");
-        }
+    let catalogue = export.catalogue()?;
+    for unit in export.read::<WindUnit>()? {
+        let unit = unit?;
+        let state = unit.bundesland.and_then(|code| catalogue.label(code)); // Some("Hessen")
+        println!("{} {:?} kW {state:?}", unit.einheit_mastr_nummer, unit.nettonennleistung);
     }
     Ok(())
 }
 ```
 
-A `Record` keeps its fields in file order. `get` returns `None` when the field is absent,
-`Some("")` when it is empty. To list what a kind holds, print the field names of its first
-record:
+Each kind has a struct (`SolarUnit`, `MarketActor`, `Location`, …), and each field is the
+wire name in snake case, so `Nettonennleistung` is `nettonennleistung`. Search the
+[API reference](https://docs.rs/mastr/latest/mastr/records/) by either name.
+[Typed records](@/docs/typed-records.md) lists the 38 types and how fields are typed.
+
+## Untyped records
+
+A `Record` is a record's fields as text, in file order. It reads every release of the
+export, including fields this version of mastr does not know. `get` returns `None` when a
+field is absent and `Some("")` when it is empty; `parse` turns a field into a value type and
+names the field when it fails:
 
 ```rust
-if let Some(first) = export.records("EinheitenWind")?.next() {
-    for (name, _) in first?.iter() {
-        println!("{name}");
+use mastr::Decimal;
+
+for record in export.records("EinheitenWind")? {
+    let record = record?;
+    let kw: Option<Decimal> = record.parse("Nettonennleistung")?;
+    for (name, text) in record.iter() {
+        // every field, as written
     }
 }
 ```
 
-## Typed values
-
-`parse` turns a field into a value type and reports which field failed:
-
-```rust
-use mastr::{Code, Date, Decimal, MastrNumber};
-
-let catalogue = export.catalogue()?;
-for record in export.records("EinheitenSolar")? {
-    let record = record?;
-    let unit: Option<MastrNumber> = record.parse("EinheitMastrNummer")?;
-    let kw: Option<Decimal> = record.parse("Nettonennleistung")?;
-    let since: Option<Date> = record.parse("Inbetriebnahmedatum")?;
-    let state: Option<Code> = record.parse("Bundesland")?;
-    let state = state.and_then(|code| catalogue.label(code)); // "Bayern"
-}
-```
-
-[Values](@/docs/values.md) explains each type and why none of them is a float.
+[Values](@/docs/values.md) explains each value type and why none of them is a float.
 
 ## To CSV
 

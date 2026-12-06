@@ -18,6 +18,7 @@ change before 1.0. Breaking changes are listed in the
 | Export | all 38 kinds of release 26.2; parts found, ordered and joined; the file name's date and release |
 | XML | UTF-16LE with a byte-order mark, and UTF-8; the export's flat shape; predefined entities, numeric references, comments, CDATA |
 | Records | fields in file order; absent, empty, value and "not available" (`_nv`, `_Na`) told apart; reusable buffers |
+| Typed records | one struct per kind of release 26.2 (38), `Reported` for not-available flags, unknown fields tolerated and named |
 | Values | `MastrNumber` with object type, role and check digit; `Decimal`; `Date`; `DateTime` with 100 ns ticks; `Code`; `ExportName` |
 | Catalogue | all categories and values, label and category per code |
 | Features | `std` (default), `serde`; without `std`: `no_std`, no allocation, no dependencies |
@@ -30,6 +31,9 @@ The export of 5 December 2026 is the reference:
 - **Every record reads.** All 42,595,275 records of all 38 kinds, from the file, from the
   unpacked directory and through a pipe, with identical counts and the archive's directory
   verified.
+- **Every record types.** All 42,595,275 records become their typed struct with no error
+  and no unknown field; in the pinned sample, every typed field equals the untyped text it
+  came from.
 - **Every value round-trips.** A pinned sample of every kind (in the repository, under
   `tests/fixtures/`) checks that every MaStR number, decimal, date and timestamp displays
   exactly as written, and that every code field resolves in the catalogue.
@@ -48,5 +52,5 @@ The export of 5 December 2026 is the reference:
 - **Schema validation.** The export's XSD files describe less than the data contain
   (`xs:float` for ten-digit decimals, prefixes the documentation lacks), so mastr follows
   the data instead.
-- **Typed records.** A record is a list of named text fields, typed on demand with
-  `parse`; there are no structs per kind.
+- **Typed releases other than 26.2.** Every release reads untyped; the structs follow
+  release 26.2 and tolerate what a later one adds.

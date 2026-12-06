@@ -7,10 +7,12 @@
 //! Background, the export's format and measured numbers: <https://hupe1980.github.io/mastr/>.
 //!
 //! ```no_run
+//! use mastr::records::WindUnit;
+//!
 //! let export = mastr::Export::open("Gesamtdatenexport_20261205_26.2.zip")?;
-//! for record in export.records("EinheitenWind")? {
-//!     let record = record?;
-//!     println!("{:?} {:?}", record.get("EinheitMastrNummer"), record.get("Nettonennleistung"));
+//! for unit in export.read::<WindUnit>()? {
+//!     let unit = unit?;
+//!     println!("{} {:?} kW", unit.einheit_mastr_nummer, unit.nettonennleistung);
 //! }
 //! # Ok::<(), mastr::Error>(())
 //! ```
@@ -24,12 +26,22 @@
 //!   download in progress or a pipe, and checks the archive's directory at the end.
 //! - [`xml::RecordReader`] reads one XML file of the export from any reader.
 //!
-//! # Records and values
+//! # Typed records
+//!
+//! [`records`] has one struct per kind (`WindUnit`, `SolarUnit`, `MarketActor`, … 38 in
+//! all), generated from the export's schemas and checked against every record of a full
+//! export. Fields are the wire names in snake case, typed: MaStR numbers, decimals, dates,
+//! catalogue codes, flags, lists, and [`Reported`](records::Reported) where the register
+//! can flag a value as not available. A field a newer export adds does not fail the
+//! record; [`unknown_fields`](records::FromRecord::unknown_fields) names it.
+//!
+//! # Untyped records and values
 //!
 //! A [`Record`](xml::Record) is the field names and texts of one element, in file order,
-//! unescaped and untrimmed. A field can be absent (`get` is `None`), empty (`Some("")`),
-//! text, or flagged as not available ([`not_available`](xml::Record::not_available)). The
-//! value types parse exactly what the register writes:
+//! unescaped and untrimmed: it reads every release of the export, past and future. A field
+//! can be absent (`get` is `None`), empty (`Some("")`), text, or flagged as not available
+//! ([`not_available`](xml::Record::not_available)). The value types parse exactly what the
+//! register writes:
 //!
 //! - [`MastrNumber`]: the register's key, with its object type and an optional role suffix.
 //! - [`Decimal`]: power, energy and coordinates without rounding.
@@ -63,7 +75,8 @@
 //!
 //! - `std` (default): everything above. Without it the crate is the value types alone:
 //!   `no_std`, no allocation, no dependencies.
-//! - `serde`: `Serialize`/`Deserialize` for the value types and `Serialize` for records.
+//! - `serde`: `Serialize`/`Deserialize` for the value types and `Serialize` for records,
+//!   typed (keys are the wire names) and untyped.
 //!
 //! # Licence of the data
 //!
@@ -94,6 +107,8 @@ mod catalogue;
 #[cfg(feature = "std")]
 mod export;
 #[cfg(feature = "std")]
+pub mod records;
+#[cfg(feature = "std")]
 pub mod xml;
 
 pub use code::Code;
@@ -108,7 +123,7 @@ pub use catalogue::Catalogue;
 #[cfg(feature = "std")]
 pub use error::{Error, Limit, Location, Result};
 #[cfg(feature = "std")]
-pub use export::{Export, Kind, Part, PartReader, Records, Stream, StreamPart, StreamReader};
+pub use export::{Export, Kind, Part, PartReader, Records, Stream, StreamPart, StreamReader, Typed};
 #[cfg(feature = "std")]
 pub use xml::Limits;
 

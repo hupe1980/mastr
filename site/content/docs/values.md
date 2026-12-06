@@ -18,7 +18,8 @@ nothing, and are available without the `std` feature.
 | `ExportName` | `Gesamtdatenexport_20261205_26.2.zip` | date and release of an export |
 
 Every type implements `FromStr` and `Display`, and every value of the published export
-displays exactly as it was written. Parse a field with `Record::parse`:
+displays exactly as it was written. [Typed records](@/docs/typed-records.md) use them for
+every field; on an untyped record, parse a field with `Record::parse`:
 
 ```rust
 let kw: Option<Decimal> = record.parse("Nettonennleistung")?;
@@ -104,10 +105,12 @@ explains the catalogue.
 
 A failed parse is a `ParseError` that says what was expected (`ValueKind`) and why
 (`Reason`), never what the text was: the register holds personal data, and an error may end
-up in a log. Inside a record, `Record::parse` wraps it in `Error::Field` with the location.
+up in a log. Inside a record, `Record::parse` and typing wrap it in `Error::Field` with the
+location; a typed record whose key is absent fails with `Reason::Missing`.
 
 ## serde
 
 With the `serde` feature, every value type serializes as its text (`Code` as a number) and
-deserializes from it, and a `Record` serializes as a map in file order. That makes
+deserializes from it; a `Record` serializes as a map in file order, and a typed record as a
+map keyed by the same wire names. That makes
 converting a kind to JSON Lines a few lines of code.

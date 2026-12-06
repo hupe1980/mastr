@@ -1,6 +1,6 @@
 +++
 title = "Documentation"
-description = "How to read the German Marktstammdatenregister full export with mastr: background, getting started, the export format, value types, reading at scale, and security."
+description = "How to read the German Marktstammdatenregister full export with mastr: background, getting started, the export format, typed records, value types, reading at scale, and security."
 sort_by = "weight"
 template = "section.html"
 page_template = "page.html"

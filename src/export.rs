@@ -4,6 +4,7 @@ use crate::archive::stream::{ArchiveStream, StreamEntry};
 use crate::archive::{self, Entry};
 use crate::catalogue::Catalogue;
 use crate::error::{Error, Limit, Location, Result};
+use crate::records::FromRecord;
 use crate::xml::{Limits, Record, RecordReader};
 use crate::{ExportName, parse_export_name};
 use std::collections::BTreeMap;
@@ -103,6 +104,14 @@ impl Part {
         self.open().map_err(|e| e.in_entry(&self.file_name))
     }
 
+    /// Opens the part's records as `T`; [`Error::WrongKind`] if the part is another kind.
+    pub fn read<T: FromRecord>(&self) -> Result<Typed<RecordReader<PartReader>, T>> {
+        if *self.kind != *T::KIND {
+            return Err(Error::WrongKind { entry: self.file_name.to_string(), expected: T::KIND });
+        }
+        Ok(Typed::new(self.records()?))
+    }
+
     fn open(&self) -> Result<RecordReader<PartReader>> {
         let name = self.file_name.clone();
         let reader: Box<dyn Read + Send> = match (&*self.origin, &self.entry) {
@@ -167,6 +176,32 @@ impl Iterator for Records {
                 Err(e) => return Some(Err(e)),
             }
         }
+    }
+}
+
+/// Records typed as `T`: [`Export::read`], [`Part::read`], [`StreamPart::read`].
+pub struct Typed<I, T> {
+    records: I,
+    kind: core::marker::PhantomData<fn() -> T>,
+}
+
+impl<I, T> Typed<I, T> {
+    fn new(records: I) -> Self {
+        Typed { records, kind: core::marker::PhantomData }
+    }
+}
+
+impl<I: Iterator<Item = Result<Record>>, T: FromRecord> Iterator for Typed<I, T> {
+    type Item = Result<T>;
+
+    fn next(&mut self) -> Option<Result<T>> {
+        Some(self.records.next()?.and_then(|r| T::from_record(&r)))
+    }
+}
+
+impl<I, T> fmt::Debug for Typed<I, T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Typed").field("kind", &core::any::type_name::<T>()).finish_non_exhaustive()
     }
 }
 
@@ -350,6 +385,23 @@ impl Export {
         Ok(Records { parts: parts.into_iter(), current: None })
     }
 
+    /// Every record of `T`'s kind as `T`, across all parts, in order: the typed form of
+    /// [`records`](Self::records), with the same error recovery.
+    ///
+    /// ```no_run
+    /// use mastr::records::WindUnit;
+    ///
+    /// let export = mastr::Export::open("Gesamtdatenexport_20261205_26.2.zip")?;
+    /// for unit in export.read::<WindUnit>()? {
+    ///     let unit = unit?;
+    ///     println!("{} {:?}", unit.einheit_mastr_nummer, unit.nabenhoehe);
+    /// }
+    /// # Ok::<(), mastr::Error>(())
+    /// ```
+    pub fn read<T: FromRecord>(&self) -> Result<Typed<Records, T>> {
+        Ok(Typed::new(self.records(T::KIND)?))
+    }
+
     /// The export's catalogue, from its kinds `Katalogkategorien` and `Katalogwerte`.
     pub fn catalogue(&self) -> Result<Catalogue> {
         Catalogue::load(self.records("Katalogkategorien")?, self.records("Katalogwerte")?)
@@ -468,6 +520,14 @@ impl<'s, R: Read> StreamPart<'s, R> {
     /// The part's records.
     pub fn records(self) -> RecordReader<StreamReader<'s, R>> {
         RecordReader::with_limits(StreamReader(self.body), self.limits).part(self.file_name, self.kind)
+    }
+
+    /// The part's records as `T`; [`Error::WrongKind`] if the part is another kind.
+    pub fn read<T: FromRecord>(self) -> Result<Typed<RecordReader<StreamReader<'s, R>>, T>> {
+        if *self.kind != *T::KIND {
+            return Err(Error::WrongKind { entry: self.file_name.to_string(), expected: T::KIND });
+        }
+        Ok(Typed::new(self.records()))
     }
 }
 

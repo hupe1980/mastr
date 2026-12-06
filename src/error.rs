@@ -21,6 +21,10 @@ pub enum ValueKind {
     DateTime,
     /// [`Code`](crate::Code)
     Code,
+    /// An unsigned integer: an id or a count in a typed record.
+    Integer,
+    /// A `0`/`1` flag in a typed record.
+    Flag,
 }
 
 /// Why a value did not parse.
@@ -33,6 +37,8 @@ pub enum Reason {
     Range,
     /// The number does not fit the type.
     Overflow,
+    /// A required field (a typed record's key) is absent or empty.
+    Missing,
 }
 
 /// A value that did not parse. It never contains the input.
@@ -66,11 +72,17 @@ impl fmt::Display for ParseError {
             ValueKind::Date => "date",
             ValueKind::DateTime => "timestamp",
             ValueKind::Code => "catalogue code",
+            ValueKind::Integer => "integer",
+            ValueKind::Flag => "flag (0 or 1)",
         };
+        if self.reason == Reason::Missing {
+            return write!(f, "missing {kind}");
+        }
         let reason = match self.reason {
             Reason::Shape => "wrong form",
             Reason::Range => "out of range",
             Reason::Overflow => "too large",
+            Reason::Missing => "missing",
         };
         write!(f, "not a {kind}: {reason}")
     }
@@ -222,6 +234,13 @@ mod reader {
             /// The name asked for.
             kind: String,
         },
+        /// A part read as a typed record of another kind.
+        WrongKind {
+            /// The part's entry.
+            entry: String,
+            /// The kind of the type asked for.
+            expected: &'static str,
+        },
         /// A field whose value is not the type asked for. The value is not included.
         Field {
             /// Why.
@@ -335,6 +354,9 @@ mod reader {
                 }
                 Error::UnknownKind { kind } => {
                     write!(f, "no kind {} in this export", kind.escape_debug())
+                }
+                Error::WrongKind { entry, expected } => {
+                    write!(f, "entry {} is not of kind {expected}", entry.escape_debug())
                 }
                 Error::Field { source, at: loc } => {
                     write!(f, "{source}")?;

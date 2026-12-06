@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.0 (2026-12-06)
+
+Typed records.
+
+- `mastr::records`: one struct per kind of release 26.2 (38: `SolarUnit`, `WindUnit`,
+  `MarketActor`, …), fields named after the wire names in snake case. Types follow the
+  schemas, corrected by the survey of a full export: lists where the export writes lists,
+  `Code` only where the catalogue holds every value (else `u32`), `bool` for `0`/`1` flags.
+  Every record of the 2026-12-05 export types without an error or an unknown field.
+- `Reported<T>` for the 58 fields with a not-available flag; the flag is no longer a
+  separate field.
+- `Export::read::<T>()`, `Part::read::<T>()`, `StreamPart::read::<T>()` and
+  `FromRecord::from_record`; `unknown_fields()` names fields a newer export adds;
+  `last_updated()` for the 29 kinds with a last-update timestamp, whatever its spelling.
+- `Serialize` for typed records with the wire names as keys (`serde` feature, which now
+  also enables `serde/std` with `std`).
+- Errors: `ValueKind::Integer`, `ValueKind::Flag`, `Reason::Missing`, `Error::WrongKind`.
+- `cargo xtask codegen` generates the module from the XSDs and the survey; the survey records
+  catalogue codes per field and the catalogue's ids.
+
 ## 0.1.0 (2026-12-06)
 
 The reader. A hard cut from 0.0.x: the crate now reads the whole export.

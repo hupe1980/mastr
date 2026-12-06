@@ -3,14 +3,15 @@
 //! ```text
 //! cargo xtask survey <export.zip> [--out tests/fixtures]   facts about every field, as JSON
 //! cargo xtask sample <export.zip> [--records 300] [--out tests/fixtures]
+//! cargo xtask codegen <xsd-dir> [--check]                  typed records from the schemas and the survey
 //! ```
 //!
-//! Both are deterministic: the same export gives byte-identical output.
+//! All three are deterministic: the same export gives byte-identical output.
 
 use flate2::Compression;
 use flate2::write::DeflateEncoder;
 use mastr::xml::Record;
-use mastr::{Export, MastrNumber, Part};
+use mastr::{Catalogue, Code, Export, MastrNumber, Part};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -21,6 +22,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+mod codegen;
+
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 
 fn main() {
@@ -28,7 +31,8 @@ fn main() {
     let result = match args.first().map(String::as_str) {
         Some("survey") => survey(&args[1..]),
         Some("sample") => sample(&args[1..]),
-        _ => Err("usage: cargo xtask (survey | sample) <export.zip> [--out dir] [--records n]".into()),
+        Some("codegen") => codegen::codegen(&args[1..]),
+        _ => Err("usage: cargo xtask (survey | sample) <export.zip> [--out dir] [--records n]\n       cargo xtask codegen <xsd-dir> [--check]".into()),
     };
     if let Err(e) = result {
         eprintln!("error: {e}");
@@ -119,6 +123,9 @@ struct FieldStats {
     lists: BTreeMap<&'static str, u64>,
     /// In a MaStR-number field: tokens that do not parse as a MaStR number.
     number_failures: u64,
+    /// Integer tokens (values of digits, space-separated) that are catalogue ids, and that
+    /// are not.
+    codes: [u64; 2],
 }
 
 #[derive(Default)]
@@ -173,8 +180,20 @@ fn list_kind(v: &str) -> Option<&'static str> {
     None
 }
 
+/// Whether every space-separated token of `v` is digits; then counts which are catalogue ids.
+fn count_codes(v: &str, catalogue: &Catalogue, codes: &mut [u64; 2]) {
+    let tokens = || v.split(' ').filter(|t| !t.is_empty());
+    if !tokens().all(|t| t.bytes().all(|b| b.is_ascii_digit())) {
+        return;
+    }
+    for t in tokens() {
+        let known = t.parse::<Code>().is_ok_and(|c| catalogue.label(c).is_some());
+        codes[usize::from(!known)] += 1;
+    }
+}
+
 impl KindStats {
-    fn record(&mut self, r: &Record) {
+    fn record(&mut self, r: &Record, catalogue: &Catalogue) {
         self.records += 1;
         for (name, value) in r.iter() {
             let f = self.fields.entry(name.to_string()).or_default();
@@ -184,6 +203,7 @@ impl KindStats {
                 continue;
             }
             f.max_len = f.max_len.max(value.len());
+            count_codes(value, catalogue, &mut f.codes);
             let s = shape(value);
             if let Some(n) = f.shapes.get_mut(&s) {
                 *n += 1;
@@ -235,6 +255,8 @@ impl KindStats {
                 *f.lists.entry(k).or_default() += n;
             }
             f.number_failures += o.number_failures;
+            f.codes[0] += o.codes[0];
+            f.codes[1] += o.codes[1];
             for (s, n) in o.shapes {
                 if let Some(m) = f.shapes.get_mut(&s) {
                     *m += n;
@@ -252,24 +274,34 @@ fn counts(map: &BTreeMap<String, u64>) -> Value {
     Value::Object(map.iter().map(|(k, v)| (k.clone(), json!(v))).collect())
 }
 
+/// Per-part statistics, and the catalogue's ids by category.
+type Surveyed = (Vec<(String, KindStats)>, Map<String, Value>);
+
 fn survey(args: &[String]) -> Result<()> {
     let args = parse_args(args)?;
-    let digest = std::thread::scope(|s| -> Result<(String, Vec<(String, KindStats)>)> {
+    let digest = std::thread::scope(|s| -> Result<(String, Surveyed)> {
         let digest = s.spawn(|| sha256_file(&args.export));
         let export = Export::open(&args.export)?;
+        let catalogue = export.catalogue()?;
         let parts: Vec<&Part> = export.kinds().iter().flat_map(|k| k.parts()).collect();
         let stats = for_each_part(&parts, |part| {
             let mut k = KindStats { parts: 1, ..KindStats::default() };
             let mut reader = part.records()?;
             let mut record = Record::default();
             while reader.read_into(&mut record)? {
-                k.record(&record);
+                k.record(&record, &catalogue);
             }
             Ok((part.kind().to_string(), k))
         })?;
-        Ok((digest.join().map_err(|_| "hashing panicked")??, stats))
+        let ids: Map<String, Value> = catalogue
+            .categories()
+            .map(|c| {
+                (c.to_string(), json!(catalogue.values(c).map(|(code, _)| code.get()).collect::<Vec<_>>()))
+            })
+            .collect();
+        Ok((digest.join().map_err(|_| "hashing panicked")??, (stats, ids)))
     })?;
-    let (sha, stats) = digest;
+    let (sha, (stats, catalogue_ids)) = digest;
     let mut kinds: BTreeMap<String, KindStats> = BTreeMap::new();
     for (kind, k) in stats {
         kinds.entry(kind).or_default().merge(k);
@@ -298,6 +330,7 @@ fn survey(args: &[String]) -> Result<()> {
                     "shapes": top,
                     "list": list,
                     "number_parse_failures": f.number_failures,
+                    "codes": if f.codes == [0, 0] { Value::Null } else { json!({ "catalogue": f.codes[0], "other": f.codes[1] }) },
                 }),
             );
         }
@@ -331,6 +364,7 @@ fn survey(args: &[String]) -> Result<()> {
             "parse_failures": number_failures,
         },
         "kinds": kinds_json,
+        "catalogue": catalogue_ids,
     });
     let name = mastr::parse_export_name(file)
         .map(|n| format!("survey-{:04}{:02}{:02}-{}.{}.json", n.year, n.month, n.day, n.major, n.minor))

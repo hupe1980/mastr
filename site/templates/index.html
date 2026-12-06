@@ -21,7 +21,7 @@
       "runtimePlatform": "Rust {{ config.extra.msrv }} or newer",
       "license": ["https://spdx.org/licenses/MIT.html", "https://spdx.org/licenses/Apache-2.0.html"],
       "url": {{ (config.base_url ~ "/") | json_encode | safe }},
-      "keywords": "Marktstammdatenregister, MaStR, Gesamtdatenexport, Bundesnetzagentur, open energy data, Germany, power plants, solar, wind, battery storage, Rust, XML, UTF-16, streaming"
+      "keywords": "Marktstammdatenregister, MaStR, Gesamtdatenexport, Bundesnetzagentur, open energy data, Germany, power plants, solar, wind, battery storage, Rust, typed structs, XML, UTF-16, streaming, CSV"
     },
     {
       "@type": "FAQPage",
@@ -45,8 +45,8 @@
     <h1>Germany's energy register, <span class="accent">read in Rust</span></h1>
     <p class="lede">mastr reads the Marktstammdatenregister, the Bundesnetzagentur's register of
       every power plant, battery, grid and market actor in Germany, straight from its 3.3 GB
-      full export: as a stream, in constant memory, with exact values. No unpacking, no
-      database, no conversion step.</p>
+      full export: as a stream, in constant memory, as typed structs with exact values. No
+      unpacking, no database, no conversion step.</p>
     <div class="cta">
       <a class="btn btn-primary" href="{{ get_url(path='@/docs/getting-started.md') }}">Get started</a>
       <a class="btn" href="{{ get_url(path='@/docs/what-is-the-mastr.md') }}">What is the MaStR?</a>
@@ -65,20 +65,20 @@
       <li><strong>Zip</strong><span>one file a day from the Bundesnetzagentur: 455 entries, ZIP64, 68 GB unpacked</span></li>
       <li><strong><code>Export</code></strong><span>finds the 38 kinds and their numbered parts, checks every entry's size and CRC</span></li>
       <li><strong><code>RecordReader</code></strong><span>decodes UTF-16, parses the flat XML, yields one record at a time</span></li>
-      <li><strong><code>Record</code></strong><span>fields in file order: absent, empty, text or flagged "not available"</span></li>
-      <li><strong>Values</strong><span><code>MastrNumber</code>, <code>Decimal</code>, <code>DateTime</code>, <code>Code</code>: exactly what the register wrote</span></li>
+      <li><strong><code>Record</code></strong><span>fields in file order: absent, empty, text or flagged "not available"; reads every release</span></li>
+      <li><strong><code>SolarUnit</code></strong><span>one typed struct per kind: <code>MastrNumber</code>, <code>Decimal</code>, <code>Date</code>, <code>Code</code>, exactly what the register wrote</span></li>
     </ol>
   </section>
 
   <div class="split">
     <section>
-      <h2 id="read">Read a kind</h2>
-      <p>Open the zip as downloaded and iterate one kind's records across all its parts.</p>
+      <h2 id="read">Read a kind as structs</h2>
+      <p>Open the zip as downloaded and iterate one kind across all its parts, typed.</p>
 {{ load_data(path="includes/snippet-read.md", format="plain") | markdown | safe }}
     </section>
     <section>
       <h2 id="values">Get exact values</h2>
-      <p>Parse fields into types that keep every digit, and resolve codes with the export's
+      <p>Every field has a type that keeps every digit; codes resolve through the export's
         own catalogue.</p>
 {{ load_data(path="includes/snippet-values.md", format="plain") | markdown | safe }}
     </section>
@@ -90,7 +90,7 @@
       <div class="card"><h3>Constant memory</h3><p>One record at a time, from a file, a directory or a pipe. The whole export reads in 10 MB of memory; a download in progress reads in 4 MB.</p></div>
       <div class="card"><h3>Parallel when it can</h3><p>Every part of a kind opens its own reader, so a 14-core laptop reads all 42.6 million records in 15 seconds.</p></div>
       <div class="card"><h3>Exact, never lossy</h3><p><code>2935.600</code> stays <code>2935.600</code>, seven fractional digits of a timestamp stay seven, and no time zone is invented. Floats are your choice, at the edge.</p></div>
-      <div class="card"><h3>What the data say</h3><p>The value types follow the published export, not its schemas: role-suffixed keys, undocumented prefixes, check digits that real keys fail.</p></div>
+      <div class="card"><h3>Typed by the data</h3><p>38 structs generated from the schemas and corrected by a full export: lists where the export writes lists, codes only where the catalogue holds every value. A field a newer export adds never fails a record.</p></div>
       <div class="card"><h3>Hostile input is normal</h3><p>Every input-controlled quantity has a limit, malformed input is an error and never a panic, and every parser is fuzzed.</p></div>
       <div class="card"><h3>No data in errors</h3><p>The register holds personal data. No error message and no <code>Debug</code> output ever contains a field value.</p></div>
     </div>
