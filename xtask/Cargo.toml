@@ -1,0 +1,13 @@
+[package]
+name = "xtask"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+description = "Maintainer tools for mastr: survey a full export, cut the pinned sample"
+
+[dependencies]
+mastr = { path = ".." }
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11"

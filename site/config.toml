@@ -1,0 +1,32 @@
+base_url = "https://hupe1980.github.io/mastr"
+title = "mastr"
+description = "Read Germany's Marktstammdatenregister in Rust: mastr streams the Bundesnetzagentur's 3.3 GB full export (Gesamtdatenexport) of every power plant, storage unit, grid and market actor in constant memory, with exact value types."
+default_language = "en"
+author = "hupe1980"
+
+compile_sass = false
+build_search_index = false
+generate_feeds = false
+minify_html = true
+
+[link_checker]
+internal_level = "error"
+
+[markdown]
+insert_anchor_links = "right"
+smart_punctuation = false
+bottom_footnotes = true
+
+[markdown.highlighting]
+style = "class"
+light_theme = "ayu-light"
+dark_theme = "ayu-dark"
+
+[extra]
+title_long = "mastr: read the German Marktstammdatenregister in Rust"
+msrv = "1.85"
+repository = "https://github.com/hupe1980/mastr"
+crate_name = "mastr"
+crates_io = "https://crates.io/crates/mastr"
+docs_rs = "https://docs.rs/mastr"
+license = "MIT OR Apache-2.0"

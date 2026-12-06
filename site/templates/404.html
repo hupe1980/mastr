@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+
+{% block title %}Page not found · {{ config.title }}{% endblock %}
+
+{% block head_extra %}<meta name="robots" content="noindex">{% endblock %}
+
+{% block content %}
+<div class="wrap">
+  <section class="hero hero-small">
+    <p class="eyebrow">404</p>
+    <h1>This page is not in the register</h1>
+    <p class="lede">The address may have changed. The documentation starts here:</p>
+    <div class="cta">
+      <a class="btn btn-primary" href="{{ get_url(path='@/docs/getting-started.md') }}">Getting started</a>
+      <a class="btn" href="{{ get_url(path='@/docs/_index.md') }}">All docs</a>
+      <a class="btn" href="{{ get_url(path='@/_index.md') }}">Home</a>
+    </div>
+  </section>
+</div>
+{% endblock %}

@@ -1,20 +1,57 @@
 [package]
 name = "mastr"
-version = "0.0.2"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
-description = "The German Marktstammdatenregister (MaStR) for Rust: the public full export and, later, the web services; starting with the export's file names"
+description = "Read the German Marktstammdatenregister's full export (MaStR Gesamtdatenexport): streaming, bounded, exact value types, no_std core"
+homepage = "https://hupe1980.github.io/mastr/"
 documentation = "https://docs.rs/mastr"
 repository = "https://github.com/hupe1980/mastr"
 readme = "README.md"
 license = "MIT OR Apache-2.0"
-keywords = ["mastr", "energy", "germany", "registry", "bundesnetzagentur"]
+keywords = ["mastr", "energy", "germany", "renewables", "bundesnetzagentur"]
 categories = ["parser-implementations", "science", "no-std"]
-include = ["/src", "/README.md", "/CHANGELOG.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
+# Fixtures hold register data under another licence and stay out of the published crate.
+include = ["/src", "/examples", "/README.md", "/CHANGELOG.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
 
-# No dependencies, on purpose.
 [dependencies]
+# Inflate for the archive reader, in safe Rust (zlib-rs), no C toolchain.
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"], optional = true }
+serde = { version = "1", default-features = false, optional = true }
+
+[dev-dependencies]
+# The differential oracle for the record reader (tests/oracle.rs); never a runtime dependency.
+quick-xml = "0.42"
+sha2 = "0.11"
+
+[features]
+default = ["std"]
+# `std` adds the record reader, the archive reader, `Export` and the catalogue.
+# Without it the crate is the value types alone: no_std, no allocation, no dependencies.
+std = ["dep:flate2"]
+# `Serialize`/`Deserialize` on the value types (as strings) and `Serialize` on `Record`.
+serde = ["dep:serde"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[[example]]
+name = "count"
+required-features = ["std"]
+
+[[example]]
+name = "csv"
+required-features = ["std"]
+
+[workspace]
+members = ["xtask"]
+exclude = ["fuzz"]
 
 [lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(docsrs)", "cfg(fuzzing)"] }
+
+[profile.release]
+debug = 1

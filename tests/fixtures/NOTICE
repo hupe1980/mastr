@@ -1,0 +1,7 @@
+This sample holds the first 300 records of every kind of Gesamtdatenexport_20261205_26.2.zip
+(SHA-256 6d55c604691635cd7f7b3f2d50bb56eaed96a1a4bee35870803f2344460c456c), cut with `cargo xtask sample`: the catalogue whole, EinheitenSolar
+in two parts.
+
+Datenquelle: Marktstammdatenregister der Bundesnetzagentur, Gesamtdatenexport vom 2026-12-05 (Version 26.2); Datenlizenz Deutschland – Namensnennung – Version 2.0 (https://www.govdata.de/dl-de/by-2-0)
+
+The sample is test data for the mastr crate and is not part of the published crate.

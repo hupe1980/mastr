@@ -1,125 +1,165 @@
-//! The German Marktstammdatenregister (MaStR) for Rust.
+//! Read the German Marktstammdatenregister's full export (MaStR *Gesamtdatenexport*).
 //!
-//! This release holds one rule: the name of the Bundesnetzagentur's full export. Two
-//! forms exist. The download server publishes `Gesamtdatenexport_<YYYYMMDD>_<major>.<minor>.zip`
-//! (for example `Gesamtdatenexport_20261205_26.2.zip`, daily and in the quarterly
-//! `/Stichtag/` snapshots). The Gesamtdatenexport documentation (revision 26.2.1 of
-//! 2026-11-16, section 3.2) shows `Gesamtdatenexport_<YYYYMMDD>_V<major>.<minor>.<patch>.zip`
-//! in its examples. Both are read; a mix of the two is refused. The major version changes
-//! only when the export's structures stop being compatible.
+//! The Bundesnetzagentur publishes the register every day as one zip of 3.3 GB: 455 XML
+//! files, 68 GB unpacked, UTF-16, one line each, split into parts of 100 000 records. This
+//! crate reads it as it is published, as a stream, with memory independent of its size.
+//!
+//! Background, the export's format and measured numbers: <https://hupe1980.github.io/mastr/>.
+//!
+//! ```no_run
+//! let export = mastr::Export::open("Gesamtdatenexport_20261205_26.2.zip")?;
+//! for record in export.records("EinheitenWind")? {
+//!     let record = record?;
+//!     println!("{:?} {:?}", record.get("EinheitMastrNummer"), record.get("Nettonennleistung"));
+//! }
+//! # Ok::<(), mastr::Error>(())
+//! ```
+//!
+//! # Three ways in
+//!
+//! - [`Export::open`] takes the zip as published, or the directory it was unpacked into.
+//!   Kinds and their parts are listed up front; each [`Part`] opens its own reader, so parts
+//!   can be read on several threads.
+//! - [`Export::stream`] reads the zip forward-only from any [`std::io::Read`], such as a
+//!   download in progress or a pipe, and checks the archive's directory at the end.
+//! - [`xml::RecordReader`] reads one XML file of the export from any reader.
+//!
+//! # Records and values
+//!
+//! A [`Record`](xml::Record) is the field names and texts of one element, in file order,
+//! unescaped and untrimmed. A field can be absent (`get` is `None`), empty (`Some("")`),
+//! text, or flagged as not available ([`not_available`](xml::Record::not_available)). The
+//! value types parse exactly what the register writes:
+//!
+//! - [`MastrNumber`]: the register's key, with its object type and an optional role suffix.
+//! - [`Decimal`]: power, energy and coordinates without rounding.
+//! - [`Date`] and [`DateTime`]: without an invented time zone.
+//! - [`Code`]: a catalogue id, resolved by the export's own [`Catalogue`].
+//!
+//! ```no_run
+//! # let export = mastr::Export::open("export.zip")?;
+//! use mastr::{Decimal, MastrNumber};
+//!
+//! let catalogue = export.catalogue()?;
+//! for record in export.records("EinheitenSolar")? {
+//!     let record = record?;
+//!     let unit: Option<MastrNumber> = record.parse("EinheitMastrNummer")?;
+//!     let power: Option<Decimal> = record.parse("Nettonennleistung")?;
+//!     let facing = record.parse("Hauptausrichtung")?.and_then(|c| catalogue.label(c));
+//!     println!("{unit:?} {power:?} {facing:?}");
+//! }
+//! # Ok::<(), mastr::Error>(())
+//! ```
+//!
+//! # Hostile input
+//!
+//! Every quantity the input controls is limited ([`Limits`]); the XML reader accepts the
+//! export's flat shape and nothing else (no DTD, no entities beyond the five predefined, no
+//! attributes, no nesting); malformed UTF-16 is an error, never a replacement character.
+//! Errors never contain field values. CRC-32 checks detect corruption, not tampering: the
+//! export is not signed, and this crate cannot tell an authentic export from a forged one.
+//!
+//! # Features
+//!
+//! - `std` (default): everything above. Without it the crate is the value types alone:
+//!   `no_std`, no allocation, no dependencies.
+//! - `serde`: `Serialize`/`Deserialize` for the value types and `Serialize` for records.
+//!
+//! # Licence of the data
+//!
+//! The register's data are published under the Datenlizenz Deutschland – Namensnennung – 2.0.
+//! Whoever republishes them must name the source; [`Export::attribution`] gives the text.
 #![no_std]
 #![forbid(unsafe_code)]
+#![cfg_attr(docsrs, feature(doc_cfg))]
+#![cfg_attr(
+    not(test),
+    warn(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)
+)]
 
-/// The date and version carried by a full export's file name.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ExportName {
-    /// The export's year.
-    pub year: u16,
-    /// The export's month, 1 to 12.
-    pub month: u8,
-    /// The export's day, 1 to 31.
-    pub day: u8,
-    /// The major version: a new one breaks compatibility.
-    pub major: u16,
-    /// The minor version.
-    pub minor: u16,
-    /// The patch version: present only in the documented `V` form, never in a published
-    /// file name.
-    pub patch: Option<u16>,
-}
+#[cfg(feature = "std")]
+extern crate std;
 
-/// Parses a full export's file name.
-///
-/// Accepts `Gesamtdatenexport_<YYYYMMDD>_<major>.<minor>.zip`, the form the download
-/// server publishes, and `Gesamtdatenexport_<YYYYMMDD>_V<major>.<minor>.<patch>.zip`, the
-/// form of the documentation's examples. Returns `None` for any other name, for a month
-/// outside 1–12, a day outside 1–31, or a version part that is empty, has a leading zero
-/// or does not fit a `u16`. The day is not checked against the month's length.
-///
-/// ```
-/// let name = mastr::parse_export_name("Gesamtdatenexport_20261205_26.2.zip").unwrap();
-/// assert_eq!((name.year, name.month, name.day), (2026, 12, 5));
-/// assert_eq!((name.major, name.minor, name.patch), (26, 2, None));
-/// assert!(mastr::parse_export_name("Gesamtdatenexport_20261305_26.2.zip").is_none());
-/// ```
-pub fn parse_export_name(name: &str) -> Option<ExportName> {
-    let rest = name.strip_prefix("Gesamtdatenexport_")?;
-    let rest = rest.strip_suffix(".zip")?;
-    let (date, version) = rest.split_once('_')?;
-    if date.len() != 8 || !date.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    let year: u16 = date[0..4].parse().ok()?;
-    let month: u8 = date[4..6].parse().ok()?;
-    let day: u8 = date[6..8].parse().ok()?;
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
-        return None;
-    }
-    let (documented, version) = match version.strip_prefix('V') {
-        Some(v) => (true, v),
-        None => (false, version),
-    };
-    let mut parts = version.split('.');
-    let major = version_part(parts.next()?)?;
-    let minor = version_part(parts.next()?)?;
-    let patch = if documented { Some(version_part(parts.next()?)?) } else { None };
-    if parts.next().is_some() {
-        return None;
-    }
-    Some(ExportName { year, month, day, major, minor, patch })
-}
+mod code;
+mod date;
+mod decimal;
+mod error;
+mod name;
+mod number;
 
-fn version_part(part: &str) -> Option<u16> {
-    let leading_zero = part.len() > 1 && part.starts_with('0');
-    if part.is_empty() || leading_zero || !part.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    part.parse().ok()
-}
+#[cfg(feature = "std")]
+mod archive;
+#[cfg(feature = "std")]
+mod catalogue;
+#[cfg(feature = "std")]
+mod export;
+#[cfg(feature = "std")]
+pub mod xml;
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+pub use code::Code;
+pub use date::{Date, DateTime};
+pub use decimal::Decimal;
+pub use error::{ParseError, Reason, ValueKind};
+pub use name::{ExportName, parse_export_name};
+pub use number::{MastrNumber, Object};
 
-    #[test]
-    fn published_names() {
-        let a = parse_export_name("Gesamtdatenexport_20261205_26.2.zip").unwrap();
-        assert_eq!(a, ExportName { year: 2026, month: 12, day: 5, major: 26, minor: 2, patch: None });
-        let b = parse_export_name("Gesamtdatenexport_20261001_26.1.zip").unwrap();
-        assert_eq!((b.month, b.day, b.major, b.minor), (10, 1, 26, 1));
-    }
+#[cfg(feature = "std")]
+pub use catalogue::Catalogue;
+#[cfg(feature = "std")]
+pub use error::{Error, Limit, Location, Result};
+#[cfg(feature = "std")]
+pub use export::{Export, Kind, Part, PartReader, Records, Stream, StreamPart, StreamReader};
+#[cfg(feature = "std")]
+pub use xml::Limits;
 
-    #[test]
-    fn the_documented_examples() {
-        let a = parse_export_name("Gesamtdatenexport_20220605_V1.0.0.zip").unwrap();
-        assert_eq!(a, ExportName { year: 2022, month: 6, day: 5, major: 1, minor: 0, patch: Some(0) });
-        let b = parse_export_name("Gesamtdatenexport_20230705_V2.0.0.zip").unwrap();
-        assert_eq!((b.year, b.month, b.day, b.major), (2023, 7, 5, 2));
-    }
+#[cfg(feature = "serde")]
+mod serde_str {
+    use crate::ParseError;
+    use core::fmt;
+    use core::marker::PhantomData;
+    use core::str::FromStr;
 
-    #[test]
-    fn other_names_are_refused() {
-        for name in [
-            "",
-            "Gesamtdatenexport_20261205_26.2",
-            "gesamtdatenexport_20261205_26.2.zip",
-            "Gesamtdatenexport_2026125_26.2.zip",
-            "Gesamtdatenexport_20260005_26.2.zip",
-            "Gesamtdatenexport_20261200_26.2.zip",
-            "Gesamtdatenexport_20261232_26.2.zip",
-            "Gesamtdatenexport_20261205_26.zip",
-            "Gesamtdatenexport_20261205_26.2.1.zip",
-            "Gesamtdatenexport_20261205_V26.2.zip",
-            "Gesamtdatenexport_20261205_V1.0.0.0.zip",
-            "Gesamtdatenexport_20261205_026.2.zip",
-            "Gesamtdatenexport_20261205_26..zip",
-            "Gesamtdatenexport_20261205_+26.2.zip",
-            "Gesamtdatenexport_20261205_70000.2.zip",
-            "Gesamtdatenexport_20261205_v26.2.zip",
-            "Gesamtdatenexport_20261205__26.2.zip",
-            "Gesamtdatenexport_2026120\u{FF15}_26.2.zip",
-        ] {
-            assert!(parse_export_name(name).is_none(), "{name}");
+    pub(crate) struct Visitor<T>(PhantomData<T>);
+
+    impl<T> Visitor<T> {
+        pub(crate) fn new() -> Self {
+            Visitor(PhantomData)
         }
+    }
+
+    impl<T: FromStr<Err = ParseError>> serde::de::Visitor<'_> for Visitor<T> {
+        type Value = T;
+
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("a string")
+        }
+
+        fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<T, E> {
+            v.parse().map_err(E::custom)
+        }
+    }
+
+    /// Serializes a value's `Display` text through a stack buffer of `N` bytes.
+    pub(crate) fn serialize_display<T: fmt::Display, const N: usize, S: serde::Serializer>(
+        value: &T,
+        s: S,
+    ) -> Result<S::Ok, S::Error> {
+        struct Buf<const N: usize> {
+            bytes: [u8; N],
+            len: usize,
+        }
+        impl<const N: usize> fmt::Write for Buf<N> {
+            fn write_str(&mut self, part: &str) -> fmt::Result {
+                let end = self.len + part.len();
+                self.bytes.get_mut(self.len..end).ok_or(fmt::Error)?.copy_from_slice(part.as_bytes());
+                self.len = end;
+                Ok(())
+            }
+        }
+        let mut buf = Buf::<N> { bytes: [0; N], len: 0 };
+        fmt::write(&mut buf, format_args!("{value}")).map_err(serde::ser::Error::custom)?;
+        let text = core::str::from_utf8(buf.bytes.get(..buf.len).unwrap_or(&[]))
+            .map_err(serde::ser::Error::custom)?;
+        s.serialize_str(text)
     }
 }

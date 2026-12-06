@@ -1,7 +1,6 @@
 /target/
 
-# Internal design notes and feature specifications: local only, like every sibling.
-# BNetzA documentation and export samples under concepts/reference/ are kept local.
+# Local working notes, specifications and reference downloads: not part of the repository.
 /concepts/
 /specs/
 /.specify/
@@ -23,3 +22,9 @@
 
 # The built documentation site
 /site/public/
+
+# A full export for `just survey`, `sample`, `count` and `oracle` (3.3 GB)
+/export/
+
+# Python bytecode from the oracle scripts.
+__pycache__/

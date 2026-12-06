@@ -1,0 +1,27 @@
+# `cargo deny check`: licences, advisories, bans and sources.
+#
+# The library depends on flate2 and zlib-rs (inflate in safe Rust); serde is optional. Every
+# other crate here is a test or tool dependency and checked all the same.
+
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+yanked = "deny"
+
+[licenses]
+version = 2
+# Permissive only. open-MaStR (AGPL-3.0) is used as a separate process in the oracle, never
+# as a dependency: any AGPL or GPL crate arriving here fails this check.
+allow = ["Apache-2.0", "MIT", "Zlib"]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

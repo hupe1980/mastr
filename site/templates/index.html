@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+
+{% block structured_data %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "name": {{ config.title | json_encode | safe }},
+      "url": {{ (config.base_url ~ "/") | json_encode | safe }},
+      "description": {{ config.description | json_encode | safe }},
+      "inLanguage": "en"
+    },
+    {
+      "@type": "SoftwareSourceCode",
+      "name": {{ config.extra.crate_name | json_encode | safe }},
+      "description": {{ config.description | json_encode | safe }},
+      "codeRepository": {{ config.extra.repository | json_encode | safe }},
+      "programmingLanguage": "Rust",
+      "runtimePlatform": "Rust {{ config.extra.msrv }} or newer",
+      "license": ["https://spdx.org/licenses/MIT.html", "https://spdx.org/licenses/Apache-2.0.html"],
+      "url": {{ (config.base_url ~ "/") | json_encode | safe }},
+      "keywords": "Marktstammdatenregister, MaStR, Gesamtdatenexport, Bundesnetzagentur, open energy data, Germany, power plants, solar, wind, battery storage, Rust, XML, UTF-16, streaming"
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {% for item in section.extra.faq %}{
+          "@type": "Question",
+          "name": {{ item.q | json_encode | safe }},
+          "acceptedAnswer": { "@type": "Answer", "text": {{ item.a | json_encode | safe }} }
+        }{% if not loop.last %},{% endif %}{% endfor %}
+      ]
+    }
+  ]
+}
+</script>
+{% endblock %}
+
+{% block content %}
+<div class="wrap">
+  <section class="hero">
+    <p class="eyebrow">Rust crate · open energy data · MIT or Apache-2.0</p>
+    <h1>Germany's energy register, <span class="accent">read in Rust</span></h1>
+    <p class="lede">mastr reads the Marktstammdatenregister, the Bundesnetzagentur's register of
+      every power plant, battery, grid and market actor in Germany, straight from its 3.3 GB
+      full export: as a stream, in constant memory, with exact values. No unpacking, no
+      database, no conversion step.</p>
+    <div class="cta">
+      <a class="btn btn-primary" href="{{ get_url(path='@/docs/getting-started.md') }}">Get started</a>
+      <a class="btn" href="{{ get_url(path='@/docs/what-is-the-mastr.md') }}">What is the MaStR?</a>
+      <a class="btn" href="{{ config.extra.repository }}">GitHub</a>
+    </div>
+    <pre class="install"><code>cargo add mastr</code></pre>
+  </section>
+
+  <ul class="stats" aria-label="At a glance">
+    {% for s in section.extra.stats %}<li><strong>{{ s.value }}</strong><span>{{ s.label }}</span></li>{% endfor %}
+  </ul>
+
+  <section aria-labelledby="how">
+    <h2 id="how">From the download to a typed value</h2>
+    <ol class="steps">
+      <li><strong>Zip</strong><span>one file a day from the Bundesnetzagentur: 455 entries, ZIP64, 68 GB unpacked</span></li>
+      <li><strong><code>Export</code></strong><span>finds the 38 kinds and their numbered parts, checks every entry's size and CRC</span></li>
+      <li><strong><code>RecordReader</code></strong><span>decodes UTF-16, parses the flat XML, yields one record at a time</span></li>
+      <li><strong><code>Record</code></strong><span>fields in file order: absent, empty, text or flagged "not available"</span></li>
+      <li><strong>Values</strong><span><code>MastrNumber</code>, <code>Decimal</code>, <code>DateTime</code>, <code>Code</code>: exactly what the register wrote</span></li>
+    </ol>
+  </section>
+
+  <div class="split">
+    <section>
+      <h2 id="read">Read a kind</h2>
+      <p>Open the zip as downloaded and iterate one kind's records across all its parts.</p>
+{{ load_data(path="includes/snippet-read.md", format="plain") | markdown | safe }}
+    </section>
+    <section>
+      <h2 id="values">Get exact values</h2>
+      <p>Parse fields into types that keep every digit, and resolve codes with the export's
+        own catalogue.</p>
+{{ load_data(path="includes/snippet-values.md", format="plain") | markdown | safe }}
+    </section>
+  </div>
+
+  <section aria-labelledby="why">
+    <h2 id="why">Built for a file you did not write</h2>
+    <div class="grid features">
+      <div class="card"><h3>Constant memory</h3><p>One record at a time, from a file, a directory or a pipe. The whole export reads in 10 MB of memory; a download in progress reads in 4 MB.</p></div>
+      <div class="card"><h3>Parallel when it can</h3><p>Every part of a kind opens its own reader, so a 14-core laptop reads all 42.6 million records in 15 seconds.</p></div>
+      <div class="card"><h3>Exact, never lossy</h3><p><code>2935.600</code> stays <code>2935.600</code>, seven fractional digits of a timestamp stay seven, and no time zone is invented. Floats are your choice, at the edge.</p></div>
+      <div class="card"><h3>What the data say</h3><p>The value types follow the published export, not its schemas: role-suffixed keys, undocumented prefixes, check digits that real keys fail.</p></div>
+      <div class="card"><h3>Hostile input is normal</h3><p>Every input-controlled quantity has a limit, malformed input is an error and never a panic, and every parser is fuzzed.</p></div>
+      <div class="card"><h3>No data in errors</h3><p>The register holds personal data. No error message and no <code>Debug</code> output ever contains a field value.</p></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="kinds">
+    <h2 id="kinds">Everything in the register</h2>
+    <p>All 38 kinds of the full export read with the same three calls. A few of them:</p>
+    <ul class="chips">{% for k in section.extra.kinds %}<li>{{ k }}</li>{% endfor %}</ul>
+    <p><a href="{{ get_url(path='@/docs/the-export.md') }}">Every kind, with its record count →</a></p>
+  </section>
+
+  <section aria-labelledby="docs">
+    <h2 id="docs">Documentation</h2>
+    <div class="grid">
+      {% set docs = get_section(path="docs/_index.md") %}
+      {% for p in docs.pages %}
+      <a class="card card-link" href="{{ p.permalink }}"><h3>{{ p.title }}</h3><p>{{ p.description }}</p></a>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section aria-labelledby="faq" class="faq">
+    <h2 id="faq">Questions</h2>
+    {% for item in section.extra.faq %}
+    <details><summary>{{ item.q }}</summary><p>{{ item.a }}</p></details>
+    {% endfor %}
+  </section>
+
+  <section class="closing">
+    <h2>Read the register</h2>
+    <div class="cta">
+      <a class="btn btn-primary" href="{{ get_url(path='@/docs/getting-started.md') }}">Get started</a>
+      <a class="btn" href="{{ config.extra.docs_rs }}">API reference</a>
+    </div>
+  </section>
+</div>
+{% endblock %}

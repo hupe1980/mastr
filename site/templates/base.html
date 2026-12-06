@@ -1,0 +1,114 @@
+{#- The one page skeleton. Children override the head blocks; nothing else varies.
+    No web fonts and no external requests: the page is complete without the network.
+    The only script adds copy buttons to code blocks; without it nothing is missing. -#}
+<!DOCTYPE html>
+<html lang="{{ config.default_language }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+{%- set_global page_title = config.extra.title_long -%}
+{%- set_global page_description = config.description -%}
+{%- set_global page_url = config.base_url ~ "/" -%}
+{%- if page %}{% set_global page_title = page.title ~ " · " ~ config.title %}{% set_global page_description = page.description | default(value=config.description) %}{% set_global page_url = page.permalink %}{% endif -%}
+{%- if section and section.path != "/" %}{% set_global page_title = section.title ~ " · " ~ config.title %}{% set_global page_description = section.description | default(value=config.description) %}{% set_global page_url = section.permalink %}{% endif %}
+
+<title>{% block title %}{{ page_title }}{% endblock %}</title>
+<meta name="description" content="{{ page_description }}">
+<link rel="canonical" href="{{ page_url }}">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fbfbfa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
+<meta name="author" content="{{ config.author }}">
+
+{#- What a shared link shows: most readers see this before they decide to open it. -#}
+<meta property="og:type" content="{% if page %}article{% else %}website{% endif %}">
+<meta property="og:site_name" content="{{ config.title }}">
+<meta property="og:title" content="{{ page_title }}">
+<meta property="og:description" content="{{ page_description }}">
+<meta property="og:url" content="{{ page_url }}">
+<meta property="og:image" content="{{ get_url(path='og.png') }}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="mastr: read the German Marktstammdatenregister in Rust">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{ page_title }}">
+<meta name="twitter:description" content="{{ page_description }}">
+<meta name="twitter:image" content="{{ get_url(path='og.png') }}">
+
+<link rel="icon" href="{{ get_url(path='favicon.svg') }}" type="image/svg+xml">
+<link rel="sitemap" type="application/xml" href="{{ get_url(path='sitemap.xml') }}">
+<link rel="stylesheet" href="{{ get_url(path='css/main.css') }}">
+<link rel="stylesheet" href="{{ get_url(path='giallo-light.css') }}" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="{{ get_url(path='giallo-dark.css') }}" media="(prefers-color-scheme: dark)">
+
+{% block head_extra %}{% endblock %}
+{% block structured_data %}{% endblock %}
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site">
+  <div class="site-inner">
+    <a class="brand" href="{{ get_url(path='@/_index.md') }}" aria-label="mastr home">
+      <img src="{{ get_url(path='favicon.svg') }}" alt="" width="24" height="24">
+      <span>{{ config.extra.crate_name }}</span>
+    </a>
+    <nav aria-label="Main">
+      <a href="{{ get_url(path='@/docs/_index.md') }}"{% if current_path and "/docs/" in current_path %} aria-current="true"{% endif %}>Docs</a>
+      <a href="{{ config.extra.docs_rs }}">API</a>
+      <a href="{{ config.extra.crates_io }}">crates.io</a>
+      <a href="{{ config.extra.repository }}">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+{% block content %}{% endblock %}
+</main>
+
+<footer class="site">
+  <div class="site-inner footer-grid">
+    <div>
+      <p class="footer-brand"><strong>{{ config.extra.crate_name }}</strong></p>
+      <p class="muted">The Marktstammdatenregister for Rust. {{ config.extra.license }}.<br>Not affiliated with the Bundesnetzagentur. Data: dl-de/by-2-0.</p>
+    </div>
+    <nav aria-label="Documentation">
+      <h2>Docs</h2>
+      {% set docs = get_section(path="docs/_index.md") %}
+      {% for p in docs.pages %}<a href="{{ p.permalink }}">{{ p.title }}</a>{% endfor %}
+    </nav>
+    <nav aria-label="Project">
+      <h2>Project</h2>
+      <a href="{{ config.extra.repository }}">Source code</a>
+      <a href="{{ config.extra.docs_rs }}">API reference</a>
+      <a href="{{ config.extra.crates_io }}">crates.io</a>
+      <a href="{{ config.extra.repository }}/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="{{ config.extra.repository }}/blob/main/SECURITY.md">Security</a>
+      <a href="{{ config.extra.repository }}/issues">Report an issue</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+// Copy buttons for code blocks. Optional: the page is complete without it.
+for (const pre of document.querySelectorAll("pre")) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "copy";
+  button.textContent = "Copy";
+  button.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(pre.querySelector("code")?.innerText ?? pre.innerText);
+      button.textContent = "Copied";
+    } catch {
+      button.textContent = "Press Ctrl+C";
+    }
+    setTimeout(() => (button.textContent = "Copy"), 1500);
+  });
+  pre.append(button);
+}
+</script>
+</body>
+</html>

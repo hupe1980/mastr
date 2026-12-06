@@ -1,0 +1,19 @@
+# mastr
+
+> mastr is a Rust library that reads the German Marktstammdatenregister (MaStR) full export (Gesamtdatenexport) published daily by the Bundesnetzagentur: a 3.3 GB ZIP64 archive of UTF-16 XML with 42.6 million records in 38 kinds (power and gas units, EEG and CHP plants, storage, locations, grids, market actors, catalogue). It reads the zip as downloaded, from a directory or from a pipe, one record at a time in constant memory (10 MB for the whole export on all cores in 15 s), with exact value types (MastrNumber, Decimal, Date, DateTime, Code). Licence: MIT OR Apache-2.0. Data licence: dl-de/by-2-0.
+
+## Docs
+
+- [What is the MaStR?](https://hupe1980.github.io/mastr/docs/what-is-the-mastr/): the register, the full export, units, plants and keys, and why the export is hard to read
+- [Getting started](https://hupe1980.github.io/mastr/docs/getting-started/): install, download, count every record, read one kind, write a kind as CSV, typed values
+- [The export](https://hupe1980.github.io/mastr/docs/the-export/): zip layout, kinds and parts with record counts, the XML, the four states of a field, keys, lists, codes and the catalogue
+- [Values](https://hupe1980.github.io/mastr/docs/values/): MastrNumber, Decimal, Date, DateTime, Code, errors, serde
+- [Reading at scale](https://hupe1980.github.io/mastr/docs/reading-at-scale/): parallel parts, streaming from a pipe, record reuse, errors, limits
+- [Security and data](https://hupe1980.github.io/mastr/docs/security/): hostile input, CRC is not a signature, personal data, the data licence and attribution
+- [Status](https://hupe1980.github.io/mastr/docs/status/): what is supported and verified
+
+## Optional
+
+- [API reference](https://docs.rs/mastr)
+- [Source code](https://github.com/hupe1980/mastr)
+- [crates.io](https://crates.io/crates/mastr)
